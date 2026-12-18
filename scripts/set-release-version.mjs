@@ -27,6 +27,24 @@ function withCrateVersion(filePath, header, version) {
 	return text.replace(pattern, `$1${version}"`);
 }
 
+// test/dependencies.test.mjs requires the README to state the package version in both places
+const readmeVersionPatterns = [
+	/^(\*\*Embedded search engine: Tantivy \S+ · Wrapper version: )\S+?(\.\*\*)$/gm,
+	/^(\/\/ \{ packageVersion: ')[^']+(', tantivyVersion: '[^']+' \})$/gm,
+];
+
+function withReadmeVersion(filePath, version) {
+	let text = readFileSync(filePath, 'utf8');
+	for (const pattern of readmeVersionPatterns) {
+		const matches = text.match(pattern)?.length ?? 0;
+		if (matches !== 1) {
+			throw new Error(`Expected one match of ${pattern} in ${filePath}, found ${matches}`);
+		}
+		text = text.replace(pattern, (_match, before, after) => `${before}${version}${after}`);
+	}
+	return text;
+}
+
 export function setReleaseVersion(rootDirectory, version) {
 	if (!versionPattern.test(version)) {
 		throw new Error(`Invalid release version ${version}`);
@@ -61,11 +79,13 @@ export function setReleaseVersion(rootDirectory, version) {
 
 	const cargoManifestPath = path.join(rootDirectory, 'Cargo.toml');
 	const cargoLockPath = path.join(rootDirectory, 'Cargo.lock');
+	const readmePath = path.join(rootDirectory, 'README.md');
 	const updates = [
 		[manifestPath, formatJson(manifest)],
 		[lockPath, formatJson(lock)],
 		[cargoManifestPath, withCrateVersion(cargoManifestPath, '\\[package\\]', version)],
 		[cargoLockPath, withCrateVersion(cargoLockPath, '\\[\\[package\\]\\]', version)],
+		[readmePath, withReadmeVersion(readmePath, version)],
 	];
 	for (const [filePath, text] of updates) {
 		writeFileSync(filePath, text);

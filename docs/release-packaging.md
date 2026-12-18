@@ -40,7 +40,7 @@ Use the established HNSW packaging model:
 4. A release workflow builds and tests on each native runner, assembles platform-package tarballs,
    validates their manifests and loadability, then publishes the platform packages before the root
    package. The root tarball contains no native artifact. Every merge to `main` releases: the
-   workflow writes one version into the npm and Cargo manifests with
+   workflow writes one version into the npm and Cargo manifests and the README with
    `scripts/set-release-version.mjs` and commits it before building. Prereleases use the `next`
    dist-tag, and a retry skips an already published package only after its registry integrity
    matches the local tarball byte-for-byte.
