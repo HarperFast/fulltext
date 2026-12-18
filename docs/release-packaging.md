@@ -39,9 +39,11 @@ Use the established HNSW packaging model:
    detect a skewed platform package.
 4. A release workflow builds and tests on each native runner, assembles platform-package tarballs,
    validates their manifests and loadability, then publishes the platform packages before the root
-   package. The root tarball contains no native artifact. Release tags must match both the npm and
-   Cargo manifest versions, prereleases use the `next` dist-tag, and a retry skips an already
-   published package only after its registry integrity matches the local tarball byte-for-byte.
+   package. The root tarball contains no native artifact. Every merge to `main` releases: the
+   workflow writes one version into the npm and Cargo manifests with
+   `scripts/set-release-version.mjs` and commits it before building. Prereleases use the `next`
+   dist-tag, and a retry skips an already published package only after its registry integrity
+   matches the local tarball byte-for-byte.
 5. The release workflow installs the packed root and matching packed platform package into a clean
    consumer with lifecycle scripts disabled, validates `runtimeInfo()`, then runs an
    open/apply/commit/reload/search/close round trip through the public
@@ -74,9 +76,11 @@ installation.
   until every supported native artifact has been built, packed, and validated. A failed root
   publish leaves unreachable platform packages but no installable root version that references an
   incomplete set.
-- Retry a failed publish job with the original workflow artifacts. Do not restart the complete
-  workflow after any package has published: a rebuilt native artifact may not be byte-identical,
-  and the publisher intentionally rejects different bytes for an existing version.
+- Retry a failed run with "Re-run failed jobs", which publishes the original workflow artifacts.
+  Re-running every job does not resume a release: once the version commit is pushed it stops with
+  an error, and once any package has published it moves on to the next version. A rebuilt native
+  artifact may not be byte-identical, and the publisher intentionally rejects different bytes for
+  an existing version.
 
 ## Verification
 
@@ -95,9 +99,10 @@ installation.
   publish with npm provenance.
 - After publishing, install the exact release into a clean consumer and rerun the public lifecycle
   round trip against the registry artifacts rather than an injected binding.
-- After the GitHub release is published, run the native and multi-index benchmark profiles on Linux
-  x64 and Linux arm64. Retain the JSON as 90-day Actions artifacts and attach all four records to the
-  release for manual release-over-release comparison. This post-publish workflow records evidence;
+- After publishing, the release workflow starts the benchmark workflow for the release tag, which
+  runs the native and multi-index benchmark profiles on Linux x64 and Linux arm64. Retain the JSON
+  as 90-day Actions artifacts and attach all four records to the release for manual
+  release-over-release comparison. This post-publish workflow records evidence;
   it does not gate npm publication, calculate a baseline delta, or enforce shared-runner timing.
 - After the platform packages are available in the registry, refresh `package-lock.json` and verify
   that each platform entry records its registry URL and integrity hash.

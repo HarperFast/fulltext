@@ -63,3 +63,5 @@ through npm trusted publishing. If the `package.json` version is already on npm,
 the patch number with `scripts/set-release-version.mjs` and commits that to `main`. Otherwise it
 publishes the version as-is, so a PR chooses a minor, major or `-next.N` prerelease by running
 `node scripts/set-release-version.mjs <version>` itself. Prereleases go to the `next` dist-tag.
+If a release run fails, use "Re-run failed jobs" on that run; [release packaging](docs/release-packaging.md)
+explains why re-running every job does not resume it.

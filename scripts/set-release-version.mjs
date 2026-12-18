@@ -5,6 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { platformPackageName, supportedPlatformPackages, validateRootManifest } from './platform-packages.mjs';
 
 const crateName = 'harper-fulltext';
+// SemVer 2.0.0 without build metadata, which Cargo also accepts
+const versionPattern =
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 
 function readJson(filePath) {
 	return JSON.parse(readFileSync(filePath, 'utf8'));
@@ -25,7 +28,7 @@ function withCrateVersion(filePath, header, version) {
 }
 
 export function setReleaseVersion(rootDirectory, version) {
-	if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+	if (!versionPattern.test(version)) {
 		throw new Error(`Invalid release version ${version}`);
 	}
 	const manifestPath = path.join(rootDirectory, 'package.json');
@@ -61,7 +64,7 @@ export function setReleaseVersion(rootDirectory, version) {
 		[cargoManifestPath, withCrateVersion(cargoManifestPath, '\\[package\\]', version)],
 		[cargoLockPath, withCrateVersion(cargoLockPath, '\\[\\[package\\]\\]', version)],
 	];
-	// every file is checked before any is written, so a failure leaves the checkout unchanged
+	// every file is validated before any is written, so a bad version or manifest leaves the checkout unchanged
 	for (const [filePath, text] of updates) {
 		writeFileSync(filePath, text);
 	}

@@ -68,6 +68,9 @@ test('setReleaseVersion rejects a malformed version without writing', (context) 
 	const directory = copyReleaseFiles(context);
 	const before = readReleaseFiles(directory);
 	assert.throws(() => setReleaseVersion(directory, 'v1.0.0'), /Invalid release version v1\.0\.0/);
+	for (const version of ['1.0.0-next.01', '1.0.0-next.', '01.0.0']) {
+		assert.throws(() => setReleaseVersion(directory, version), /Invalid release version/);
+	}
 	assert.deepStrictEqual(readReleaseFiles(directory), before);
 });
 
