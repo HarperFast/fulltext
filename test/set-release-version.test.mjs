@@ -7,7 +7,7 @@ import test from 'node:test';
 import { platformPackageName, supportedPlatformPackages } from '../scripts/platform-packages.mjs';
 import { setReleaseVersion } from '../scripts/set-release-version.mjs';
 
-const releaseFiles = ['package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock'];
+const releaseFiles = ['package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock', 'README.md'];
 
 function copyReleaseFiles(context) {
 	const directory = mkdtempSync(path.join(tmpdir(), 'fulltext-release-version-'));
@@ -39,7 +39,7 @@ function changedLineCount(before, after) {
 	return afterLines.filter((line, index) => line !== beforeLines[index]).length;
 }
 
-test('setReleaseVersion moves the npm, lockfile and Cargo versions together', (context) => {
+test('setReleaseVersion moves the npm, lockfile, Cargo and README versions together', (context) => {
 	const directory = copyReleaseFiles(context);
 	const before = readReleaseFiles(directory);
 	setReleaseVersion(directory, '99.0.1');
@@ -58,6 +58,8 @@ test('setReleaseVersion moves the npm, lockfile and Cargo versions together', (c
 	}
 	assert.match(after['Cargo.toml'], /^\[package\]\nname = "harper-fulltext"\nversion = "99\.0\.1"$/m);
 	assert.match(after['Cargo.lock'], /^\[\[package\]\]\nname = "harper-fulltext"\nversion = "99\.0\.1"$/m);
+	assert.match(after['README.md'], /^\*\*Embedded search engine: Tantivy \S+ · Wrapper version: 99\.0\.1\.\*\*$/m);
+	assert.match(after['README.md'], /^\/\/ \{ packageVersion: '99\.0\.1', tantivyVersion: '[^']+' \}$/m);
 
 	// only the version lines move: formatting is kept, and other crates that share the old number stay put
 	const platformCount = supportedPlatformPackages.length;
@@ -65,6 +67,7 @@ test('setReleaseVersion moves the npm, lockfile and Cargo versions together', (c
 	assert.strictEqual(changedLineCount(before['package-lock.json'], after['package-lock.json']), 2 + 2 * platformCount);
 	assert.strictEqual(changedLineCount(before['Cargo.toml'], after['Cargo.toml']), 1);
 	assert.strictEqual(changedLineCount(before['Cargo.lock'], after['Cargo.lock']), 1);
+	assert.strictEqual(changedLineCount(before['README.md'], after['README.md']), 2);
 });
 
 test('setReleaseVersion accepts a prerelease version', (context) => {
@@ -72,6 +75,7 @@ test('setReleaseVersion accepts a prerelease version', (context) => {
 	setReleaseVersion(directory, '1.0.0-next.3');
 	assert.strictEqual(JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8')).version, '1.0.0-next.3');
 	assert.match(readFileSync(path.join(directory, 'Cargo.toml'), 'utf8'), /^version = "1\.0\.0-next\.3"$/m);
+	assert.match(readFileSync(path.join(directory, 'README.md'), 'utf8'), /Wrapper version: 1\.0\.0-next\.3\.\*\*$/m);
 });
 
 test("setReleaseVersion drops the previous version's registry URL and hash from platform lockfile entries", (context) => {
@@ -108,5 +112,14 @@ test('setReleaseVersion leaves every file unchanged when Cargo.lock lacks the cr
 	);
 	const before = readReleaseFiles(directory);
 	assert.throws(() => setReleaseVersion(directory, '99.0.1'), /Expected one harper-fulltext version entry/);
+	assert.deepStrictEqual(readReleaseFiles(directory), before);
+});
+
+test('setReleaseVersion leaves every file unchanged when the README lacks a version statement', (context) => {
+	const directory = copyReleaseFiles(context);
+	const readmePath = path.join(directory, 'README.md');
+	writeFileSync(readmePath, readFileSync(readmePath, 'utf8').replace('· Wrapper version: ', '· Wrapper: '));
+	const before = readReleaseFiles(directory);
+	assert.throws(() => setReleaseVersion(directory, '99.0.1'), /Expected one match of .*Wrapper version/);
 	assert.deepStrictEqual(readReleaseFiles(directory), before);
 });

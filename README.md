@@ -2,7 +2,7 @@
 
 Native Tantivy full-text indexing for Node.js.
 
-**Embedded search engine: Tantivy 0.27.0 · Wrapper version: 0.9.0.**
+**Embedded search engine: Tantivy 0.27.0 · Wrapper version: 0.9.1.**
 The engine is compiled into the native addon; no separate Tantivy installation is required.
 This source requires matching ABI 17, query API 10 and telemetry API 1. Published 0.9.0 uses
 ABI 14/query API 8; published 0.8.0 uses ABI 13/query API 7. The new Boolean tracing and recoverable highlighting contracts
@@ -991,7 +991,7 @@ import { runtimeInfo } from '@harperfast/fulltext/native';
 
 const { packageVersion, tantivyVersion, nativeAbiVersion, queryApiVersion, telemetryApiVersion } = await runtimeInfo();
 console.log({ packageVersion, tantivyVersion });
-// { packageVersion: '0.9.0', tantivyVersion: '0.27.0' }
+// { packageVersion: '0.9.1', tantivyVersion: '0.27.0' }
 console.log({ nativeAbiVersion, queryApiVersion, telemetryApiVersion });
 // { nativeAbiVersion: 17, queryApiVersion: 10, telemetryApiVersion: 1 }
 ```
