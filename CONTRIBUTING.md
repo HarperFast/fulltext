@@ -59,9 +59,11 @@ published optional package cannot shadow the addon just built from the checkout.
 scripts or build-from-source installation fallback to the published package contract.
 
 Every merge to `main` runs the [publish workflow](.github/workflows/publish.yml), which publishes
-through npm trusted publishing. If the `package.json` version is already on npm, the workflow bumps
-the patch number with `scripts/set-release-version.mjs` and commits that to `main`. Otherwise it
-publishes the version as-is, so a PR chooses a minor, major or `-next.N` prerelease by running
-`node scripts/set-release-version.mjs <version>` itself. Prereleases go to the `next` dist-tag.
-If a release run fails, use "Re-run failed jobs" on that run; [release packaging](docs/release-packaging.md)
-explains why re-running every job does not resume it.
+through npm trusted publishing. If the `package.json` version is already on npm, the workflow
+increments its last number (the patch, or the `N` of `-next.N`) with
+`scripts/set-release-version.mjs` and commits that to `main`, so a prerelease line continues until
+a PR sets a release version. Otherwise it publishes the version as-is, so a PR chooses a minor,
+major or `-next.N` prerelease by running `node scripts/set-release-version.mjs <version>` itself.
+Prereleases go to the `next` dist-tag. If a release run fails, use "Re-run failed jobs" on that
+run; [release packaging](docs/release-packaging.md) explains why. A new platform package must be
+published once by hand and given a trusted publisher before a release can include it.

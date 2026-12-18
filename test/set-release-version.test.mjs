@@ -64,6 +64,21 @@ test('setReleaseVersion accepts a prerelease version', (context) => {
 	assert.match(readFileSync(path.join(directory, 'Cargo.toml'), 'utf8'), /^version = "1\.0\.0-next\.3"$/m);
 });
 
+test("setReleaseVersion drops the previous version's registry URL and hash from platform lockfile entries", (context) => {
+	const directory = copyReleaseFiles(context);
+	const lockPath = path.join(directory, 'package-lock.json');
+	const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+	const entryKey = `node_modules/${platformPackageName(lock.name, supportedPlatformPackages[0].triple)}`;
+	lock.packages[entryKey].resolved = 'https://registry.npmjs.org/old.tgz';
+	lock.packages[entryKey].integrity = 'sha512-old';
+	writeFileSync(lockPath, `${JSON.stringify(lock, null, '\t')}\n`);
+	setReleaseVersion(directory, '99.0.1');
+	const entry = JSON.parse(readFileSync(lockPath, 'utf8')).packages[entryKey];
+	assert.strictEqual(entry.version, '99.0.1');
+	assert.strictEqual(entry.resolved, undefined);
+	assert.strictEqual(entry.integrity, undefined);
+});
+
 test('setReleaseVersion rejects a malformed version without writing', (context) => {
 	const directory = copyReleaseFiles(context);
 	const before = readReleaseFiles(directory);
