@@ -1034,11 +1034,12 @@ only the types exported from a package entry point.
 ## Releases
 
 The root `@harperfast/fulltext` package contains only the JavaScript and TypeScript facade. Native
-artifacts are published as exact-version platform packages and selected at runtime. Release tags
-must match both npm and Cargo versions. The release workflow builds and tests each supported native
-artifact, installs the packed root and platform tarballs in a clean consumer with lifecycle scripts
-disabled, and publishes with npm provenance. Platform packages are published before the root, so a
-root version is never available until every supported artifact has passed its consumer test.
+artifacts are published as exact-version platform packages and selected at runtime. Every merge to
+`main` publishes a release with matching npm and Cargo versions. The release workflow builds and
+tests each supported native artifact, installs the packed root and platform tarballs in a clean
+consumer with lifecycle scripts disabled, and publishes with npm provenance. Platform packages are
+published before the root, so a root version is never available until every supported artifact has
+passed its consumer test.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and
 [the native backend design](docs/native-backend-implementation.md) for implementation details.

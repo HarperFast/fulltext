@@ -11,8 +11,10 @@ on:
         description: Queries per mixed workload
         required: true
         default: '500'
-  release:
-    types: [published]
+      release_tag:
+        description: GitHub release to benchmark and attach the results to (blank benchmarks the selected branch)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -33,6 +35,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -45,7 +49,7 @@ jobs:
         env:
           DOCUMENTS: ${{ inputs.documents || '100000' }}
           QUERIES: ${{ inputs.queries || '500' }}
-          REVISION: ${{ github.event.release.tag_name || github.sha }}
+          REVISION: ${{ inputs.release_tag || github.sha }}
         run: >-
           node scripts/run-local.mjs benchmarks/native.mjs
           --documents "$DOCUMENTS"
@@ -56,7 +60,7 @@ jobs:
         env:
           DOCUMENTS: ${{ inputs.documents || '100000' }}
           QUERIES: ${{ inputs.queries || '500' }}
-          REVISION: ${{ github.event.release.tag_name || github.sha }}
+          REVISION: ${{ inputs.release_tag || github.sha }}
         run: >-
           node scripts/run-local.mjs benchmarks/multi-index.mjs
           --documents "$DOCUMENTS"
@@ -65,13 +69,13 @@ jobs:
           --output "benchmark-multi-index-${{ matrix.target }}.json"
       - name: Run hydration query matrix
         env:
-          REVISION: ${{ github.event.release.tag_name || github.sha }}
+          REVISION: ${{ inputs.release_tag || github.sha }}
         run: |
           node scripts/run-local.mjs benchmarks/ordinary-search.mjs . "$REVISION" --hydration > "benchmark-hydration-${{ matrix.target }}.jsonl"
           node scripts/run-local.mjs benchmarks/ordinary-search.mjs . "$REVISION" --hydration --approximate-totals >> "benchmark-hydration-${{ matrix.target }}.jsonl"
       - name: Run fuzzy trace matrix
         env:
-          REVISION: ${{ github.event.release.tag_name || github.sha }}
+          REVISION: ${{ inputs.release_tag || github.sha }}
         run: node scripts/run-local.mjs benchmarks/trace-matching.mjs . "$REVISION" > "benchmark-trace-${{ matrix.target }}.jsonl"
       - name: Store workflow result
         uses: actions/upload-artifact@v4
@@ -86,7 +90,7 @@ jobs:
           retention-days: 90
 
   publish:
-    if: ${{ github.event_name == 'release' && !cancelled() }}
+    if: ${{ inputs.release_tag && !cancelled() }}
     needs: native
     runs-on: ubuntu-latest
     permissions:
@@ -101,5 +105,5 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: gh release upload "$RELEASE_TAG" benchmark-*.json benchmark-*.jsonl --clobber

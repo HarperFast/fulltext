@@ -1,19 +1,85 @@
 name: Publish
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  prepare:
+    name: Choose version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Choose the version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved past $GITHUB_SHA; the run for the newer commit releases it"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          name=$(jq -r .name package.json)
+          version=$(jq -r .version package.json)
+          # a version is taken once any of its packages is on npm, even a platform package from a failed run
+          published=$(jq -r '.name, (.optionalDependencies // {} | keys[])' package.json |
+            while read -r package; do npm view "$package" versions --json; done |
+            jq -sc 'map(if type == "array" then .[] else . end) | unique')
+          while jq -e --arg v "$version" 'any(.[]; . == $v)' <<<"$published" >/dev/null; do
+            if [[ ! $version =~ ^(.*[^0-9])([0-9]+)$ ]]; then
+              echo "::error::$version is already on npm and ends without a number to increment; set an unpublished version in package.json"
+              exit 1
+            fi
+            version="${BASH_REMATCH[1]}$((10#${BASH_REMATCH[2]} + 1))"
+          done
+          if [[ $version == *-* ]]; then tag=next; else tag=latest; fi
+          latest=$(npm view "$name" dist-tags.latest)
+          if [ "$tag" = latest ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" ]; then
+            echo "::error::$version is older than $name@$latest; set a newer version in package.json"
+            exit 1
+          fi
+          echo "Releasing $name@$version with dist-tag $tag"
+          { echo "release=true"; echo "version=$version"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
+      - name: Commit the version
+        id: commit
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/set-release-version.mjs "$VERSION"
+          if ! git diff --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -am "Release v$VERSION [skip ci]"
+            git push origin HEAD:refs/heads/main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   platform-package:
     name: Package ${{ matrix.target }}
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
     strategy:
       fail-fast: true
       matrix:
@@ -30,6 +96,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
@@ -88,10 +156,14 @@ jobs:
 
   root-package:
     name: Package JavaScript facade
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -110,7 +182,7 @@ jobs:
 
   packed-consumer:
     name: Install ${{ matrix.target }} package
-    needs: [platform-package, root-package]
+    needs: [prepare, platform-package, root-package]
     strategy:
       fail-fast: true
       matrix:
@@ -140,15 +212,14 @@ jobs:
       - name: Install packed artifacts and run public examples
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
           mkdir consumer
           cd consumer
           npm init --yes >/dev/null
           npm install ../packages/root/*.tgz ../packages/native/*.tgz --ignore-scripts --no-audit --no-fund
-          expected_version="$RELEASE_TAG"
-          EXPECTED_VERSION="${expected_version#v}" node --input-type=module <<'NODE'
+          node --input-type=module <<'NODE'
           import assert from 'node:assert';
           import { runtimeInfo } from '@harperfast/fulltext/native';
 
@@ -163,16 +234,19 @@ jobs:
 
   publish:
     name: Publish npm packages
-    needs: packed-consumer
+    needs: [prepare, packed-consumer]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
+    environment: Release
     outputs:
       version: ${{ steps.release.outputs.version }}
     permissions:
-      contents: read
-      id-token: write
+      contents: write # creates the GitHub release
+      id-token: write # npm trusted publishing
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -186,28 +260,45 @@ jobs:
         id: release
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
-          version="$RELEASE_TAG"
-          version="${version#v}"
           npm_version=$(node -p "require('./package.json').version")
           cargo_version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' Cargo.toml)
-          test "$version" = "$npm_version"
-          test "$version" = "$cargo_version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event.release.prerelease }}" = "true" ]; then
-            echo 'tag=next' >> "$GITHUB_OUTPUT"
-          else
-            echo 'tag=latest' >> "$GITHUB_OUTPUT"
-          fi
+          test "$VERSION" = "$npm_version"
+          test "$VERSION" = "$cargo_version"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Publish exact release artifacts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: >-
           node scripts/publish-release-packages.mjs
           --directory release-tarballs
           --tag "${{ steps.release.outputs.tag }}"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          prerelease=()
+          if [ "$TAG" = next ]; then prerelease=(--prerelease); fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "@harperfast/fulltext v$VERSION" --generate-notes "${prerelease[@]}"
+
+  benchmark:
+    name: Start release benchmark
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the benchmark workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: gh workflow run benchmark.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="v$VERSION"
 
   on-publish-success:
     if: success() && !cancelled()
@@ -246,7 +337,7 @@ jobs:
                     },
                     {
                       "type": "mrkdwn",
-                      "text": ":github: <${{ github.event.release.html_url }}|GitHub Release>"
+                      "text": ":github: <${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ needs.publish.outputs.version }}|GitHub Release>"
                     }
                   ]
                 }
@@ -256,7 +347,7 @@ jobs:
   on-publish-failure:
     if: failure() && !cancelled()
     name: Publish failure
-    needs: [platform-package, root-package, packed-consumer, publish]
+    needs: [prepare, platform-package, root-package, packed-consumer, publish]
     runs-on: ubuntu-latest
     steps:
       - name: Send Slack notification
