@@ -77,8 +77,7 @@ installation.
   publish leaves unreachable platform packages but no installable root version that references an
   incomplete set.
 - Retry a failed run with "Re-run failed jobs", which publishes the original workflow artifacts.
-  Re-running every job does not resume a release: once the version commit is pushed it stops with
-  an error, and once any package has published it moves on to the next version. A rebuilt native
+  Re-running every job resumes the same version but rebuilds every native artifact. A rebuilt
   artifact may not be byte-identical, and the publisher intentionally rejects different bytes for
   an existing version.
 
@@ -104,8 +103,8 @@ installation.
   as 90-day Actions artifacts and attach all four records to the release for manual
   release-over-release comparison. This post-publish workflow records evidence;
   it does not gate npm publication, calculate a baseline delta, or enforce shared-runner timing.
-- After the platform packages are available in the registry, refresh `package-lock.json` and verify
-  that each platform entry records its registry URL and integrity hash.
+- Each release commit leaves the platform entries in `package-lock.json` without a registry URL or
+  integrity hash, because those packages reach the registry later in the same run.
 
 ## Approaches considered
 

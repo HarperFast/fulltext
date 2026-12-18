@@ -54,6 +54,9 @@ export function setReleaseVersion(rootDirectory, version) {
 		}
 		lockRoot.optionalDependencies[name] = version;
 		entry.version = version;
+		// a registry URL and hash for the previous version would make npm install that version
+		delete entry.resolved;
+		delete entry.integrity;
 	}
 
 	const cargoManifestPath = path.join(rootDirectory, 'Cargo.toml');
@@ -64,7 +67,6 @@ export function setReleaseVersion(rootDirectory, version) {
 		[cargoManifestPath, withCrateVersion(cargoManifestPath, '\\[package\\]', version)],
 		[cargoLockPath, withCrateVersion(cargoLockPath, '\\[\\[package\\]\\]', version)],
 	];
-	// every file is validated before any is written, so a bad version or manifest leaves the checkout unchanged
 	for (const [filePath, text] of updates) {
 		writeFileSync(filePath, text);
 	}
