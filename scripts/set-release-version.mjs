@@ -30,7 +30,7 @@ function withCrateVersion(filePath, header, version) {
 // test/dependencies.test.mjs requires the README to state the package version in both places
 const readmeVersionPatterns = [
 	/^(\*\*Embedded search engine: Tantivy \S+ · Wrapper version: )\S+?(\.\*\*)$/gm,
-	/^(\/\/ \{ packageVersion: ')[^'\n]+(', tantivyVersion: '[^'\n]+' \})$/gm,
+	/^(\/\/ \{ packageVersion: ')[^'\r\n\u2028\u2029]+(', tantivyVersion: '[^'\r\n\u2028\u2029]+' \})$/gm,
 ];
 
 function withReadmeVersion(filePath, version) {
