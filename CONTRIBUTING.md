@@ -57,3 +57,9 @@ Keep `package.json`, `Cargo.toml`, the root optional dependencies, and platform-
 lockstep. Repository tests and benchmarks set `FULLTEXT_PREFER_LOCAL_BUILD=1` so a previously
 published optional package cannot shadow the addon just built from the checkout. Do not add install
 scripts or build-from-source installation fallback to the published package contract.
+
+Every merge to `main` runs the [publish workflow](.github/workflows/publish.yml), which publishes
+through npm trusted publishing. If the `package.json` version is already on npm, the workflow bumps
+the patch number with `scripts/set-release-version.mjs` and commits that to `main`. Otherwise it
+publishes the version as-is, so a PR chooses a minor, major or `-next.N` prerelease by running
+`node scripts/set-release-version.mjs <version>` itself. Prereleases go to the `next` dist-tag.

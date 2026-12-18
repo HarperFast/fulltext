@@ -128,7 +128,22 @@ test('release workflow reports publication success and failure to Slack', () => 
 	assert.match(workflow, /on-publish-success:[\s\S]*if: success\(\) && !cancelled\(\)[\s\S]*needs: publish/);
 	assert.match(
 		workflow,
-		/on-publish-failure:[\s\S]*if: failure\(\) && !cancelled\(\)[\s\S]*needs: \[platform-package, root-package, packed-consumer, publish\]/,
+		/on-publish-failure:[\s\S]*if: failure\(\) && !cancelled\(\)[\s\S]*needs: \[prepare, platform-package, root-package, packed-consumer, publish\]/,
+	);
+});
+
+test('release workflow publishes each merge to main through npm trusted publishing', () => {
+	const workflow = readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8');
+	assert.match(workflow, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
+	assert.match(workflow, /node scripts\/set-release-version\.mjs "\$VERSION"/);
+	assert.match(
+		workflow,
+		/ {2}publish:\n(?: {4}.*\n)*? {4}environment: Release\n(?: {4}.*\n)*? {6}id-token: write # npm trusted publishing\n/,
+	);
+	assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN/);
+	assert.doesNotMatch(
+		readFileSync(new URL('../scripts/publish-release-packages.mjs', import.meta.url), 'utf8'),
+		/NODE_AUTH_TOKEN/,
 	);
 });
 

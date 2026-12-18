@@ -123,9 +123,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 	if (!values.directory) {
 		throw new Error('--directory is required');
 	}
-	if (!process.env.NODE_AUTH_TOKEN) {
-		throw new Error('NODE_AUTH_TOKEN is required');
-	}
 	const packages = tarballsIn(values.directory).map((tarballPath) => ({
 		tarballPath,
 		manifest: readTarballManifest(tarballPath),
