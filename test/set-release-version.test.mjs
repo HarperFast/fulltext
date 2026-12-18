@@ -15,6 +15,16 @@ function copyReleaseFiles(context) {
 	for (const file of releaseFiles) {
 		copyFileSync(new URL(`../${file}`, import.meta.url), path.join(directory, file));
 	}
+	// a refreshed lockfile records registry URLs, which a bump drops (tested below) and which would shift line counts
+	const lockPath = path.join(directory, 'package-lock.json');
+	const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+	for (const [key, entry] of Object.entries(lock.packages)) {
+		if (key.startsWith(`node_modules/${lock.name}-`)) {
+			delete entry.resolved;
+			delete entry.integrity;
+		}
+	}
+	writeFileSync(lockPath, `${JSON.stringify(lock, null, '\t')}\n`);
 	return directory;
 }
 

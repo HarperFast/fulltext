@@ -138,7 +138,7 @@ test('release workflow publishes each merge to main through npm trusted publishi
 	assert.match(workflow, /node scripts\/set-release-version\.mjs "\$VERSION"/);
 	assert.match(
 		workflow,
-		/ {2}publish:\n(?: {4}.*\n)*? {4}environment: Release\n(?: {4}.*\n)*? {6}id-token: write # npm trusted publishing\n/,
+		/ {2}publish:\n(?: {4}.*\n)*? {4}environment: Release\n(?: {4}.*\n)*? {6}id-token: write(?: #.*)?\n/,
 	);
 	assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN/);
 	assert.doesNotMatch(
